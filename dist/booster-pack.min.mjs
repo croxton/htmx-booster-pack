@@ -93,7 +93,7 @@ class Booster {
     return existingLink ? (Booster._sheets[href] = Promise.resolve(existingLink), Booster._sheets[href]) : (Booster._sheets[href] = new Promise((resolve, reject) => {
       const link = document.createElement("link");
       link.type = "text/css", link.rel = "stylesheet", link.href = href, link.onload = () => resolve(link), link.onerror = () => {
-        delete Booster._sheets[href], reject(new Error(`Booster Pack: failed to load stylesheet "${href}".`));
+        link.remove(), delete Booster._sheets[href], reject(new Error(`Booster Pack: failed to load stylesheet "${href}".`));
       }, document.head.appendChild(link);
     }), Booster._sheets[href]);
   }
@@ -110,7 +110,7 @@ class Booster {
     return existingScript ? (Booster._scripts[src] = Promise.resolve(existingScript), Booster._scripts[src]) : (Booster._scripts[src] = new Promise((resolve, reject) => {
       const script = document.createElement("script");
       script.onload = () => resolve(script), script.onerror = () => {
-        delete Booster._scripts[src], reject(new Error(`Booster Pack: failed to load script "${src}".`));
+        script.remove(), delete Booster._scripts[src], reject(new Error(`Booster Pack: failed to load script "${src}".`));
       }, script.src = src, document.head.appendChild(script);
     }), Booster._scripts[src]);
   }

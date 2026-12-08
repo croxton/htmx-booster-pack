@@ -19,11 +19,16 @@ All notable changes to this project will be documented in this file.
 - Conductors registered without a `version` no longer request `?v=undefined`.
 - The `event` loading strategy no longer leaks event listeners.
 - Component-scoped state is keyed by the component class rather than its name, so components that a minifier gives the same name no longer share state. Component state is no longer stored inside global state: `getState('global')` no longer includes it, and `destroyState('global')` no longer clears it.
+- `css()` and `js()` load a stylesheet or script again after it failed to load. Previously the failed tag stayed in the page, and the next call resolved with it.
 
 ### Changed
 
 - `BoosterFactory.mount()` and `refresh()` take the element to scan for new components; `beforeUnmount()` takes the element about to be swapped. Called without arguments they behave as before.
 - `htmx.config.currentTargetId` is still set after each swap for backwards compatibility, but Booster no longer relies on it, and `BoosterConductor` no longer sets it.
+
+### Added
+
+- A test suite: Vitest in browser mode with Playwright Chromium, covering the `Booster` class, loading strategies, component and conductor lifecycles across htmx swaps and history navigation, the README's custom factory examples, and the built bundle. Run `npm test`, and `npm run test:dist` to build and test the bundle.
 
 ## [1.2.0] - 2026-09-23
 
