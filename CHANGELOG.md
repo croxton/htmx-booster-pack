@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- `beforeUnmount()` now runs for components inside the element htmx is about to swap. Previously it used the target of the previous swap, so a small swap elsewhere on the page (e.g. a polling component) called `beforeUnmount()` on every component in `#main` the first time it ran, and a later swap of `#main` skipped it.
+- `beforeUnmount()` is no longer called when htmx will not swap the response (`shouldSwap` is false), when a `htmx:beforeSwap` listener cancels or retargets the swap, or for swap styles that don't remove content (e.g. `beforeend`, `none`).
+- Components are now tracked by the element they are mounted on, not only by their id:
+  - A swap whose settled element has no id no longer unmounts and remounts every component in `#main`. Nor does an outerHTML swap with several top-level elements, or a `beforeend`-style swap.
+  - A component whose own element is replaced by an outerHTML swap is mounted again.
+  - A component still waiting on its loading strategy (e.g. `visible`, `media`, `event`) is cancelled when its element is swapped out. Previously it could mount without its strategy being met, and mount twice when the new content reused the same id.
+  - Pending loads elsewhere on the page are no longer forgotten after a swap.
+- Back/forward navigation now calls `beforeUnmount()` for components in the history element, not only those in the last swapped target.
+- Conductors are no longer torn down by responses that aren't swapped (e.g. 204 or error responses).
+- A conductor waiting on its loading strategy can load again after its element is removed and later returns.
+- Conductors registered without a `version` no longer request `?v=undefined`.
+- The `event` loading strategy no longer leaks event listeners.
+- Component-scoped state is keyed by the component class rather than its name, so components that a minifier gives the same name no longer share state. Component state is no longer stored inside global state: `getState('global')` no longer includes it, and `destroyState('global')` no longer clears it.
+
+### Changed
+
+- `BoosterFactory.mount()` and `refresh()` take the element to scan for new components; `beforeUnmount()` takes the element about to be swapped. Called without arguments they behave as before.
+- `htmx.config.currentTargetId` is still set after each swap for backwards compatibility, but Booster no longer relies on it, and `BoosterConductor` no longer sets it.
+
 ## [1.2.0] - 2026-09-23
 
 ### ⚠️ Breaking changes
