@@ -25,6 +25,7 @@ All notable changes to this project will be documented in this file.
 
 - `BoosterFactory.mount()` and `refresh()` take the element to scan for new components; `beforeUnmount()` takes the element about to be swapped. Called without arguments they behave as before.
 - `htmx.config.currentTargetId` is still set after each swap for backwards compatibility, but Booster no longer relies on it, and `BoosterConductor` no longer sets it.
+- Built with Vite 8 (Rolldown). The bundles are now fully minified, with identifier names kept, and no longer transpile class fields, so they need a browser from about 2022 onwards (Vite 8's default `baseline-widely-available` target).
 
 ### Added
 

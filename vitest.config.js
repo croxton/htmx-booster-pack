@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -101,7 +102,7 @@ function readmeExamples() {
 // A new object for each project: Vitest writes the project name into it
 const browser = () => ({
   enabled: true,
-  provider: 'playwright',
+  provider: playwright(),
   headless: true,
   screenshotFailures: false,
   instances: [{ browser: 'chromium' }],

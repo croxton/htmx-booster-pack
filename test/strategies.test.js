@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { page } from '@vitest/browser/context';
+import { page } from 'vitest/browser';
 import { loadStrategies } from 'booster-under-test';
 import { onCleanup, pause, trackWindowListeners } from './helpers.js';
 

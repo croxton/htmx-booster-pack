@@ -2,9 +2,6 @@ import { defineConfig } from 'vite';
 
 export default defineConfig(({}) => {
     return {
-      esbuild: {
-        minifyIdentifiers: false
-      },
       build: {
         lib: {
           entry: {
@@ -13,7 +10,12 @@ export default defineConfig(({}) => {
           formats: ["es"],
           fileName: (format, name) => `${name}.min.mjs`
         },
-        minify: true
+        rolldownOptions: {
+          output: {
+            // Minify, but keep the original identifier names
+            minify: { compress: true, mangle: false, codegen: { removeWhitespace: true } },
+          },
+        },
       }
     }
 });

@@ -12,9 +12,6 @@ export default defineConfig(({ command }) => {
     }
   } else {
     return {
-      esbuild: {
-        minifyIdentifiers: false
-      },
       build: {
         lib: {
           entry: {
@@ -23,7 +20,12 @@ export default defineConfig(({ command }) => {
           formats: ["es"],
           fileName: (format, name) => `${name}.min.js`
         },
-        minify: true
+        rolldownOptions: {
+          output: {
+            // Minify, but keep the original identifier names
+            minify: { compress: true, mangle: false, codegen: { removeWhitespace: true } },
+          },
+        },
       }
     }
   }
