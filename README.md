@@ -452,6 +452,13 @@ import ComponentFactory from './componentFactory';
 new BoosterExt(ComponentFactory, 'custom-booster');
 ```
 
+Your `lazyload()` must keep Booster's bookkeeping right, because htmx can swap an element out while its component is still loading:
+
+- Add the selector to `this.loading` while the component loads, and skip elements that are already loaded or loading.
+- Give up if a loading strategy resolves `false` (its element was swapped out), or if the element is no longer in the page. A swap can replace it with a new element that has the same id, so check the element itself rather than looking up its id.
+- Give up if a newer load for the same selector has started, and only remove your own entry from `this.loading` when you finish.
+- Mount with `this.mountComponent(module, component, selector, el)`. It checks the default export, sets `mounted`, and records which element the component is mounted on.
+
 Full example for Vite:
 
 ```js
@@ -459,62 +466,89 @@ import { BoosterExt, BoosterFactory, loadStrategies } from 'htmx-booster-pack';
 
 // Your custom factory
 class ComponentFactory extends BoosterFactory {
-  
+
   constructor(extension='booster') {
     super(extension);
   }
-  
-  // Overwrite the lazyload method so that dynamic imports are done in a 
-  // way that is compliant with your build system's requirements for the 
-  // dynamic import path, to allow code-splitting, file hashing and HMR.
-  // This example works with Vite: 
-  lazyload(el) {
-    let component = el.dataset[this.extension];
-    let strategy = el.dataset.load ?? null;
-    let selector = el.getAttribute('id')
-      ? '#' + el.getAttribute('id')
-      : null;
-    if (selector === null) {
-      return console.warn(`Booster Pack: an instance of ${component} doesn't have an ID attribute. Skipping.`)
-    }
-    let promises = loadStrategies(strategy, selector);
 
-    Promise.all(promises).then(() => {
-      // 1. Import path must be relative
-      // 2. Do not use @alias's
-      // 3. Must have a hardcoded extension
-      import(`../boosts/${component}.js`).then(
-        (lazyComponent) => {
-          let instance = new lazyComponent.default(selector);
-          instance.mounted = true;
-          try {
-            instance.mount?.();
-          } catch (error) {
-            instance.mounted = false;
-            throw error;
-          }
+  // Overwrite the lazyload method so that dynamic imports are done in a
+  // way that is compliant with your build system's requirements for the
+  // dynamic import path, to allow code-splitting, file hashing and HMR.
+  // This example works with Vite:
+  lazyload(el) {
+    const component = el.dataset[this.extension];
+    const strategy = el.dataset.load ?? null;
+    const id = el.getAttribute('id');
+
+    if (!id) {
+      return console.warn(`Booster Pack: an instance of ${component} doesn't have an ID attribute. Skipping.`);
+    }
+
+    const selector = `#${CSS.escape(id)}`;
+
+    // prevent duplicate component instances for the same element
+    if (
+      this.loaded.some((item) => item.selector === selector) ||
+      this.loading.includes(selector)
+    ) {
+      return;
+    }
+    this.loading.push(selector);
+
+    // A newer load for the same selector replaces this token, cancelling this one.
+    // (Created here rather than as a class field: Booster calls lazyload()
+    // from its constructor, before a subclass's fields are initialised.)
+    this.loadTokens ??= new Map();
+    const token = {};
+    this.loadTokens.set(selector, token);
+    const isCurrent = () => this.loadTokens.get(selector) === token;
+
+    Promise.all(loadStrategies(strategy, selector))
+      .then((results) => {
+        // A strategy resolves false when its element is swapped out
+        if (!isCurrent() || results.includes(false) || !el.isConnected) {
+          return null;
+        }
+        // 1. Import path must be relative
+        // 2. Do not use @alias's
+        // 3. Must have a hardcoded extension
+        return import(`../boosts/${component}.js`);
+      })
+      .then((lazyComponent) => {
+        if (!lazyComponent || !isCurrent()) {
+          return;
+        }
+        const instance = this.mountComponent(lazyComponent, component, selector, el);
+        if (instance) {
           this.loaded.push({
             name: component,
             selector: selector,
             instance: instance,
           });
         }
-      );
-    });
+      })
+      .catch((error) => {
+        console.error(`Booster Pack: failed to load component ${component}.`, error);
+      })
+      .finally(() => {
+        if (isCurrent()) {
+          this.loadTokens.delete(selector);
+          this.loading = this.loading.filter(item => item !== selector);
+        }
+      });
   }
 }
 
-// Create a custom htmx extension with the name 'custom-booster', 
+// Create a custom htmx extension with the name 'custom-booster',
 // matching elements with the attribute 'data-custom-booster'
-new BoosterExt(MyCustomFactory, 'custom-booster'); 
-  
+new BoosterExt(ComponentFactory, 'custom-booster');
 ```
 
 You can get creative with the types of component Booster Pack makes. Here's an example of a [custom factory](https://github.com/croxton/craftcms-hda-starter-kit/blob/main/src/scripts/framework/componentFactory.js) that also makes Vue SFCs.
 
 ### Custom conductor factory
 
-Similarly, you will need to write your own factory to make conductors if you want to take advantage of code-splitting and file hashing. See [/lib/conductorFactory.js](https://github.com/croxton/htmx-booster-pack/blob/main/lib/boosterConductor.js) for an example.
+Similarly, you will need to write your own factory to make conductors if you want to take advantage of code-splitting and file hashing. See [/lib/boosterConductor.js](https://github.com/croxton/htmx-booster-pack/blob/main/lib/boosterConductor.js) for an example.
 
 ```js
 import ConductorFactory from './conductorFactory';
@@ -523,6 +557,8 @@ new ConductorFactory('custom-booster', [
   { conductor: "scrollAnimation", selector: "[data-sal]", strategy: "eager" }
 ]);
 ```
+
+As with components, track the load in `this.loading`, give up if a loading strategy resolves `false`, and remove only your own entry when you finish. A conductor waiting on a strategy such as `visible` watches the element that matched its selector when it started loading. If a swap removes that element, cancel the load in `lifeCycle()` so it can start again for the conductor's new elements.
 
 Full example for Vite:
 
@@ -535,25 +571,80 @@ export default class ConductorFactory extends BoosterConductor {
   }
 
   /**
+   * Manage the conductor lifecycle
+   *
+   * @param {object}  entry
+   */
+  lifeCycle(entry) {
+    const pending = this.pendingLoads?.get(entry.conductor);
+
+    // The element its loading strategy is waiting on has been removed:
+    // cancel that load so the conductor can load again
+    if (pending?.el && !pending.el.isConnected) {
+      this.pendingLoads.delete(entry.conductor);
+      this.loading = this.loading.filter(item => item !== entry.conductor);
+      this.publish('booster:detached', { selector: entry.selector, target: null });
+    }
+
+    super.lifeCycle(entry);
+  }
+
+  /**
    * Import a conductor and run its constructor
    * We'll use lazy loading for the chunk file
    *
    * @param {object}  entry
    */
   lazyload(entry) {
-    let promises = loadStrategies(entry.strategy, entry.selector);
-    Promise.all(promises).then(() => {
-      import(`../components/local/${entry.conductor}.js`).then((lazyConductor) => {
-        this.loaded[entry.conductor] = new lazyConductor.default(entry.selector);
-        this.loaded[entry.conductor].mounted = true;
+    if (this.loaded[entry.conductor] || this.loading.includes(entry.conductor)) {
+      return;
+    }
+    this.loading.push(entry.conductor);
+
+    // Created here rather than as a class field: Booster registers conductors
+    // from its constructor, before a subclass's fields are initialised.
+    this.pendingLoads ??= new Map();
+    const pending = {
+      el: entry.selector ? document.querySelector(entry.selector) : null,
+    };
+    this.pendingLoads.set(entry.conductor, pending);
+    const isCurrent = () => this.pendingLoads.get(entry.conductor) === pending;
+
+    Promise.all(loadStrategies(entry.strategy, entry.selector))
+      .then((results) => {
+        // A strategy resolves false when its element is swapped out
+        if (!isCurrent() || results.includes(false)) {
+          return null;
+        }
+        return import(`../components/local/${entry.conductor}.js`);
+      })
+      .then((lazyConductor) => {
+        if (!lazyConductor || !isCurrent()) {
+          return;
+        }
+        // Conductor selector is still in the dom after waiting for the load strategy?
+        if (entry.selector && !document.querySelector(entry.selector)) {
+          return;
+        }
+        const conductor = new lazyConductor.default(entry.selector);
+        conductor.mounted = true;
         try {
-          this.loaded[entry.conductor].mount?.();
+          conductor.mount?.();
         } catch (error) {
-          this.loaded[entry.conductor].mounted = false;
+          conductor.mounted = false;
           throw error;
         }
+        this.loaded[entry.conductor] = conductor;
+      })
+      .catch((error) => {
+        console.error(`Booster Pack: failed to load conductor ${entry.conductor}.`, error);
+      })
+      .finally(() => {
+        if (isCurrent()) {
+          this.pendingLoads.delete(entry.conductor);
+          this.loading = this.loading.filter(item => item !== entry.conductor);
+        }
       });
-    });
   }
 }
 ```
