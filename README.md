@@ -35,14 +35,14 @@ A core tenet of htmx is to inline implementation details, so that the behaviour 
 ## Requirements
 
 * [htmx](https://github.com/bigskysoftware/htmx)
-* Modern browsers that support [dynamic imports](https://caniuse.com/es6-module-dynamic-import) (sorry IE11!)
+* Modern browsers: Chrome or Edge 111+, Firefox 114+, Safari 16.4+ (iOS 16.4+)
 
 ## How to use
 
 1. Include `booster.min.js` in the `<head>` of your page, right after `htmx`:
 ```html
 <script defer src="https://cdn.jsdelivr.net/gh/bigskysoftware/htmx@2.0.11/src/htmx.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/gh/croxton/htmx-booster-pack@1.2.0/dist/booster.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/gh/croxton/htmx-booster-pack@1.3.0/dist/booster.min.js"></script>
 ```
 
 2. Create a folder in the webroot of your project to store your scripts, e.g. `/scripts/boosts/`. Add a `<meta>` tag and set the `basePath` of your folder:
